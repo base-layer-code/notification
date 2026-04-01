@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NOTICE BOSS - PUSH ENGINE</title>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <style>
+    :root { --accent: #00ff88; --bg: #0d1117; --panel: #161b22; }
+    body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: white; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; overflow: hidden; }
+    
+    .container { text-align: center; background: var(--panel); padding: 50px; border-radius: 30px; border: 2px solid var(--accent); box-shadow: 0 0 30px rgba(0,255,136,0.1); }
+    h1 { color: var(--accent); letter-spacing: 2px; margin-bottom: 30px; }
+
+    /* 巨大な発射ボタン */
+    #send-btn {
+      width: 180px; height: 180px; border-radius: 50%; border: none;
+      background: var(--accent); color: var(--bg); font-size: 1.5rem; font-weight: bold;
+      cursor: pointer; transition: 0.2s; box-shadow: 0 0 40px rgba(0,255,136,0.3);
+    }
+    #send-btn:active { transform: scale(0.9); box-shadow: 0 0 10px var(--accent); }
+    #send-btn:disabled { background: #333; color: #666; cursor: not-allowed; box-shadow: none; }
+
+    #log { margin-top: 30px; font-size: 0.8rem; color: #888; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>NOTICE BOSS</h1>
+  <button id="send-btn" disabled>SEND</button>
+  <div id="log">認証中...</div>
+</div>
+
+<script>
+  // Firebase設定
+  const firebaseConfig = {
+    apiKey: "AIzaSyAfjTWeL71syzo7SNpym7ATcbrq6i7JfXQ",
+    authDomain: "game-server-df061.firebaseapp.com",
+    databaseURL: "https://game-server-df061-default-rtdb.firebaseio.com",
+    projectId: "game-server-df061",
+    storageBucket: "game-server-df061.firebasestorage.app",
+    messagingSenderId: "475396427934",
+    appId: "1:475396427934:web:5106a6210aa51e3b8f6b8f"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+  const btn = document.getElementById('send-btn');
+  const log = document.getElementById('log');
+
+  // 1. 匿名認証 (9マス鬼ごっこと同じ)
+  firebase.auth().signInAnonymously().then(() => {
+    log.innerText = "認証成功。画面をタップして通知を許可してください。";
+    setupPermission();
+  }).catch(e => log.innerText = "エラー: " + e.message);
+
+  // 2. 通知許可の取得
+  function setupPermission() {
+    document.body.onclick = () => {
+      if (!("Notification" in window)) {
+        alert("このブラウザは通知に対応していません");
+        return;
+      }
+      Notification.requestPermission().then(permission => {
+        if (permission === "granted") {
+          log.innerText = "オンライン / 通知待機中";
+          btn.disabled = false;
+          startListening(); // 受信開始
+        }
+      });
+    };
+  }
+
+  // 3. 送信（ボタンを押した時）
+  btn.onclick = (e) => {
+    e.stopPropagation(); // bodyのクリックイベントを防止
+    db.ref('last_alert').set({
+      timestamp: Date.now(),
+      msg: "緊急呼び出し！"
+    });
+  };
+
+  // 4. 受信（Firebaseに書き込みがあった時）
+  function startListening() {
+    let isFirst = true;
+    db.ref('last_alert').on('value', (snap) => {
+      if (isFirst) { // 起動時の古いデータで通知が出るのを防ぐ
+        isFirst = false;
+        return;
+      }
+      
+      const data = snap.val();
+      if (data) {
+        // ★ここが通知の本体！
+        new Notification("⚠️ BOSS ALERT", {
+          body: data.msg,
+          icon: "https://cdn-icons-png.flaticon.com/512/179/179386.png"
+        });
+      }
+    });
+  }
+</script>
+
+</body>
+</html>
